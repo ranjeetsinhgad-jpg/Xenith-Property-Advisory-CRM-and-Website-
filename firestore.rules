@@ -1,0 +1,438 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'ranjeetsinhgad@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOptionalString(mapData, key, maxLen) {
+      return !(key in mapData) || (mapData[key] is string && mapData[key].size() <= maxLen);
+    }
+
+    function isOptionalNumberRange(mapData, key, minVal, maxVal) {
+      return !(key in mapData) || (mapData[key] is number && mapData[key] >= minVal && mapData[key] <= maxVal);
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // =========================================================================
+
+    function isValidBootstrap(data) {
+      return data.keys().hasAll(['firstAdminUid', 'createdAt']) &&
+        data.keys().hasOnly(['firstAdminUid', 'createdAt']) &&
+        isValidId(data.firstAdminUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['executive', 'admin'] &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubStatusDetails(details) {
+      return details is map &&
+        details.keys().size() <= 16 &&
+        details.keys().hasOnly([
+          'projectName',
+          'meetingLocation',
+          'scheduledDateTime',
+          'newDateTime',
+          'rescheduleReason',
+          'projectOrOffice',
+          'projectVisited',
+          'feedbackScore',
+          'projectDiscussed',
+          'nextAction',
+          'negotiationStage',
+          'negotiationDetail',
+          'unitNo',
+          'agreementValue',
+          'brokeragePercent',
+          'expectedRevenue'
+        ]) &&
+        isOptionalString(details, 'projectName', 120) &&
+        isOptionalString(details, 'meetingLocation', 160) &&
+        isOptionalString(details, 'scheduledDateTime', 40) &&
+        isOptionalString(details, 'newDateTime', 40) &&
+        isOptionalString(details, 'rescheduleReason', 200) &&
+        isOptionalString(details, 'projectOrOffice', 140) &&
+        isOptionalString(details, 'projectVisited', 120) &&
+        isOptionalNumberRange(details, 'feedbackScore', 1, 5) &&
+        isOptionalString(details, 'projectDiscussed', 120) &&
+        isOptionalString(details, 'nextAction', 200) &&
+        isOptionalString(details, 'negotiationStage', 80) &&
+        isOptionalString(details, 'negotiationDetail', 240) &&
+        isOptionalString(details, 'unitNo', 60) &&
+        isOptionalNumberRange(details, 'agreementValue', 0, 10000000000) &&
+        isOptionalNumberRange(details, 'brokeragePercent', 0, 25) &&
+        isOptionalNumberRange(details, 'expectedRevenue', 0, 2500000000);
+    }
+
+    function isValidLead(data, leadId) {
+      return data.keys().hasAll([
+          'id', 'firstName', 'lastName', 'mobileNumber', 'email',
+          'configuration', 'budgetRange', 'targetLocation', 'source',
+          'assignedTo', 'assignedToEmail', 'assignedToName', 'createdByUid',
+          'primaryStatus', 'subStatus', 'subStatusDetails',
+          'employeeRemark', 'managerRemark', 'nextFollowUp',
+          'callCount', 'lastCallDate', 'callsTodayCount',
+          'hadSvDone', 'hadNegotiation', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'firstName', 'lastName', 'mobileNumber', 'email',
+          'configuration', 'budgetRange', 'targetLocation', 'source',
+          'assignedTo', 'assignedToEmail', 'assignedToName', 'createdByUid',
+          'primaryStatus', 'subStatus', 'subStatusDetails',
+          'employeeRemark', 'managerRemark', 'nextFollowUp',
+          'callCount', 'lastCallDate', 'callsTodayCount',
+          'hadSvDone', 'hadNegotiation', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == leadId &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80 &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80 &&
+        data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 20 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.configuration in ['2 BHK', '3 BHK', '4 BHK', 'Plot', 'Duplex', 'Villa', 'Commercial'] &&
+        data.budgetRange in ['₹60L - ₹80L', '₹80L - ₹1.2Cr', '₹1.2Cr - ₹2Cr', '₹2Cr+'] &&
+        data.targetLocation is string && data.targetLocation.size() >= 1 && data.targetLocation.size() <= 80 &&
+        data.source in [
+          'Digital (FB/IG/Google)',
+          'Self Sourced',
+          'Cold Database',
+          'Employee Reference',
+          'Channel Partner Walk-in'
+        ] &&
+        isValidId(data.assignedTo) &&
+        data.assignedToEmail is string && data.assignedToEmail.size() >= 3 && data.assignedToEmail.size() <= 160 &&
+        data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 100 &&
+        isValidId(data.createdByUid) &&
+        data.primaryStatus in [
+          'Not Interested',
+          'No Response',
+          'Called & Follow-Up',
+          'Site Visit Scheduled',
+          'Site Visit Rescheduled',
+          'Meeting Scheduled',
+          'Meeting Rescheduled',
+          'SV Done',
+          'Meeting Done',
+          'Negotiation',
+          'Booking'
+        ] &&
+        data.subStatus is string && data.subStatus.size() <= 240 &&
+        isValidSubStatusDetails(data.subStatusDetails) &&
+        data.employeeRemark is string && data.employeeRemark.size() <= 1000 &&
+        data.managerRemark is string && data.managerRemark.size() <= 1000 &&
+        data.nextFollowUp is string && data.nextFollowUp.size() <= 40 &&
+        data.callCount is int && data.callCount >= 0 && data.callCount <= 100000 &&
+        data.lastCallDate is string && data.lastCallDate.size() <= 16 &&
+        data.callsTodayCount is int && data.callsTodayCount >= 0 && data.callsTodayCount <= 10000 &&
+        data.hadSvDone is bool &&
+        data.hadNegotiation is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data, leadId, activityId) {
+      return data.keys().hasAll([
+          'id', 'leadId', 'agentUid', 'agentName',
+          'oldStatus', 'newStatus', 'subStatus', 'remark', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'leadId', 'agentUid', 'agentName',
+          'oldStatus', 'newStatus', 'subStatus', 'remark', 'createdAt'
+        ]) &&
+        isValidId(data.id) && data.id == activityId &&
+        isValidId(data.leadId) && data.leadId == leadId &&
+        isValidId(data.agentUid) && data.agentUid == request.auth.uid &&
+        data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 100 &&
+        data.oldStatus is string && data.oldStatus.size() >= 1 && data.oldStatus.size() <= 60 &&
+        data.newStatus is string && data.newStatus.size() >= 1 && data.newStatus.size() <= 60 &&
+        data.subStatus is string && data.subStatus.size() <= 240 &&
+        data.remark is string && data.remark.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWebsiteInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+          'id', 'firstName', 'lastName', 'mobileNumber', 'email',
+          'configuration', 'budgetRange', 'targetLocation',
+          'projectInterest', 'notes', 'status',
+          'convertedLeadId', 'assignedToName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'firstName', 'lastName', 'mobileNumber', 'email',
+          'configuration', 'budgetRange', 'targetLocation',
+          'projectInterest', 'notes', 'status',
+          'convertedLeadId', 'assignedToName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == inquiryId &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80 &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80 &&
+        data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 20 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.configuration in ['2 BHK', '3 BHK', '4 BHK', 'Plot', 'Duplex', 'Villa', 'Commercial'] &&
+        data.budgetRange in ['₹60L - ₹80L', '₹80L - ₹1.2Cr', '₹1.2Cr - ₹2Cr', '₹2Cr+'] &&
+        data.targetLocation is string && data.targetLocation.size() >= 1 && data.targetLocation.size() <= 80 &&
+        data.projectInterest is string && data.projectInterest.size() <= 140 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.status in ['new', 'converted', 'dismissed'] &&
+        data.convertedLeadId is string && data.convertedLeadId.size() <= 128 &&
+        data.assignedToName is string && data.assignedToName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION: /system/bootstrap
+    // =========================================================================
+    match /system/bootstrap {
+      allow get: if isVerified();
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidBootstrap(incoming()) &&
+        incoming().firstAdminUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        !exists(/databases/$(database)/documents/system/bootstrap);
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // COLLECTION: /admins/{uid}
+    // =========================================================================
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(uid) &&
+        isValidAdminGrant(incoming(), uid) &&
+        incoming().createdAt == request.time && (
+          (isAdmin() && incoming().grantedBy == request.auth.uid) ||
+          (
+            request.auth.uid == uid &&
+            incoming().grantedBy == request.auth.uid &&
+            !exists(/databases/$(database)/documents/system/bootstrap) &&
+            existsAfter(/databases/$(database)/documents/system/bootstrap)
+          )
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // =========================================================================
+    // COLLECTION: /users/{uid}  (PII Isolated: self or admin only)
+    // =========================================================================
+    match /users/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid &&
+            incoming().email == request.auth.token.email &&
+            incoming().isActive == true && (
+              incoming().role == 'executive' ||
+              (
+                incoming().role == 'admin' &&
+                !exists(/databases/$(database)/documents/system/bootstrap) &&
+                existsAfter(/databases/$(database)/documents/system/bootstrap) &&
+                existsAfter(/databases/$(database)/documents/admins/$(uid))
+              )
+            )
+          )
+        );
+      allow update: if isVerified() &&
+        isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'isActive', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid == uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // COLLECTION: /leads/{leadId}  (Strict RBAC & Assigned-Executive Isolation)
+    // =========================================================================
+    match /leads/{leadId} {
+      allow get: if isVerified() && isValidId(leadId) &&
+        (existing().assignedTo == request.auth.uid || isAdmin());
+
+      allow list: if isVerified() &&
+        (resource.data.assignedTo == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(leadId) &&
+        isValidLead(incoming(), leadId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(incoming().assignedTo)) && (
+          isAdmin() ||
+          (
+            incoming().assignedTo == request.auth.uid &&
+            incoming().assignedToEmail == request.auth.token.email &&
+            incoming().managerRemark == ''
+          )
+        );
+
+      allow update: if isVerified() &&
+        isValidId(leadId) &&
+        isValidLead(incoming(), leadId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Cluster Head / Admin full management & reassignment
+          (
+            isAdmin() &&
+            exists(/databases/$(database)/documents/users/$(incoming().assignedTo)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'mobileNumber', 'email',
+              'configuration', 'budgetRange', 'targetLocation', 'source',
+              'assignedTo', 'assignedToEmail', 'assignedToName',
+              'primaryStatus', 'subStatus', 'subStatusDetails',
+              'employeeRemark', 'managerRemark', 'nextFollowUp',
+              'callCount', 'lastCallDate', 'callsTodayCount',
+              'hadSvDone', 'hadNegotiation', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Assigned Sales Executive call logging & status progression (locked once Booked)
+          (
+            existing().assignedTo == request.auth.uid &&
+            existing().primaryStatus != 'Booking' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'primaryStatus', 'subStatus', 'subStatusDetails',
+              'employeeRemark', 'nextFollowUp',
+              'callCount', 'lastCallDate', 'callsTodayCount',
+              'hadSvDone', 'hadNegotiation', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(leadId);
+
+      // =======================================================================
+      // SUBCOLLECTION: /leads/{leadId}/activities/{activityId} (Immutable Audit Trail)
+      // =======================================================================
+      match /activities/{activityId} {
+        allow get: if isVerified() && isValidId(leadId) && isValidId(activityId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/leads/$(leadId)).data.assignedTo == request.auth.uid
+        );
+
+        allow list: if isVerified() && isValidId(leadId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/leads/$(leadId)).data.assignedTo == request.auth.uid
+        );
+
+        allow create: if isVerified() &&
+          isValidId(leadId) &&
+          isValidId(activityId) &&
+          isValidActivity(incoming(), leadId, activityId) &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/leads/$(leadId)) && (
+            isAdmin() ||
+            getAfter(/databases/$(database)/documents/leads/$(leadId)).data.assignedTo == request.auth.uid
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION: /website_inquiries/{inquiryId} (Public Write-Only Intake; Admin Read/Convert)
+    // =========================================================================
+    match /website_inquiries/{inquiryId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidId(inquiryId) &&
+        isValidWebsiteInquiry(incoming(), inquiryId) &&
+        incoming().status == 'new' &&
+        incoming().convertedLeadId == '' &&
+        incoming().assignedToName == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidWebsiteInquiry(incoming(), inquiryId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'convertedLeadId',
+          'assignedToName',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+  }
+}

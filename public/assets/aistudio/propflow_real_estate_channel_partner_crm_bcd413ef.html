@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>PropFlow CP CRM - Enterprise Real Estate Partner CRM</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- React & ReactDOM CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel Standalone for in-browser JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef6ff',
+              100: '#d9eaff',
+              500: '#1d4ed8',
+              600: '#1e40af',
+              700: '#1e3a8a',
+              900: '#0f172a',
+            },
+            status: {
+              success: '#10b981',
+              warning: '#f59e0b',
+              danger: '#ef4444',
+              info: '#3b82f6',
+              purple: '#8b5cf6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbar & mobile optimization */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    body { -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased font-sans pb-16 selection:bg-blue-600 selection:text-white">
+  <div id="root"></div>
+
+  <!-- React Application Logic -->
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // --- CONSTANTS & SCHEMAS ---
+    const CONFIGURATIONS = ['2 BHK', '3 BHK', '4 BHK', 'Plot', 'Duplex', 'Villa', 'Commercial'];
+    const BUDGET_RANGES = ['₹60L - ₹80L', '₹80L - ₹1.2Cr', '₹1.2Cr - ₹2Cr', '₹2Cr+'];
+    const LOCATIONS = ['Mahalunge', 'Hinjewadi', 'Baner', 'Wakad', 'Balewadi', 'Ravet', 'Kharadi', 'Kothrud'];
+    const SOURCES = ['Digital (FB/IG/Google)', 'Self Sourced', 'Cold Database', 'Employee Reference', 'Channel Partner Walk-in'];
+    const AGENTS = ['Rahul Deshmukh', 'Pooja Kulkarni', 'Amit Shinde', 'Neha Patil', 'Vikas Rao'];
+
+    const PRIMARY_STATUSES = {
+      'Not Interested': ['Invalid / Wrong No.', 'Not in Service', 'Plan Cancelled', 'Plan on Hold', 'Not Looking', 'No Response in Multiple Follow-ups'],
+      'No Response': ['Ringing', 'Not Reachable', 'Voice Mail', 'Busy'],
+      'Called & Follow-Up': ['Call Later', 'Outstation / Travelling', 'Brochure Sent', 'Need Discussion with Family'],
+      'Site Visit Scheduled': ['Godrej Hillside', 'VTP Earth One', 'Kohinoor Westview', 'Pride World City', 'Custom Location'],
+      'Site Visit Rescheduled': ['Client Rescheduled', 'Rain / Weather', 'Agent Unavailability', 'Family Emergency'],
+      'Meeting Scheduled': ['Developer Sales Office', 'Baner Branch CP Hub', 'Client Residence', 'Starbucks Balewadi'],
+      'Meeting Rescheduled': ['Date / Time Change Request', 'Slot Conflict'],
+      'SV Done': ['Score: 5/5 (High Intent)', 'Score: 4/5 (Interested)', 'Score: 3/5 (Budget Mismatch)', 'Score: 2/5 (Disliked Layout)'],
+      'Meeting Done': ['Token Discussion Expected', 'Loan Eligibility Review', 'Re-visit with Spouse Requested'],
+      'Negotiation': ['Offered Rate/Discount Discussion', 'Developer Approval Pending', 'Token ₹50,000 Requested', 'Bank Loan Pre-approval'],
+      'Booking': ['Unit Blocked with Token', 'Agreement Signed', 'Awaiting Brokerage Disbursement', 'Full Brokerage Received']
+    };
+
+    const INITIAL_LEADS = [
+      {
+        id: 'L-101',
+        firstName: 'Vikram',
+        lastName: 'Patil',
+        mobileNumber: '9822012345',
+        email: 'vikram.patil@outlook.com',
+        configuration: '3 BHK',
+        budgetRange: '₹1.2Cr - ₹2Cr',
+        targetLocation: 'Baner',
+        source: 'Digital (FB/IG/Google)',
+        assignedTo: 'Rahul Deshmukh',
+        primaryStatus: 'Site Visit Scheduled',
+        subStatus: 'Godrej Hillside',
+        employeeRemark: 'Client specifically wants higher floor with valley view. Ready for visit this Saturday at 11 AM.',
+        managerRemark: 'High-intent IT director. Accompany him personally to site.',
+        nextFollowUp: new Date(Date.now() + 3600000 * 24).toISOString().slice(0, 16),
+        history: [
+          { timestamp: '2025-05-10 10:30', agentName: 'Rahul Deshmukh', oldStatus: 'Called & Follow-Up', newStatus: 'Site Visit Scheduled', subStatus: 'Godrej Hillside', remark: 'Brochure sent on WhatsApp, confirmed site visit for Saturday.' },
+          { timestamp: '2025-05-09 14:15', agentName: 'Rahul Deshmukh', oldStatus: 'New Lead', newStatus: 'Called & Follow-Up', subStatus: 'Brochure Sent', remark: 'Spoke for 6 mins. Budget matches.' }
+        ]
+      },
+      {
+        id: 'L-102',
+        firstName: 'Ananya',
+        lastName: 'Kulkarni',
+        mobileNumber: '9890123456',
+        email: 'ananya.k@techcorp.in',
+        configuration: '2 BHK',
+        budgetRange: '₹80L - ₹1.2Cr',
+        targetLocation: 'Hinjewadi',
+        source: 'Self Sourced',
+        assignedTo: 'Pooja Kulkarni',
+        primaryStatus: 'Negotiation',
+        subStatus: 'Token ₹50,000 Requested',
+        employeeRemark: 'Negotiating ₹1.5L discount on parking charges with developer GM. Token expected by Monday.',
+        managerRemark: 'Approved extra ₹25K CP margin sacrifice if closed by 15th.',
+        nextFollowUp: new Date(Date.now() - 3600000 * 4).toISOString().slice(0, 16), // Overdue
+        history: [
+          { timestamp: '2025-05-11 11:00', agentName: 'Pooja Kulkarni', oldStatus: 'SV Done', newStatus: 'Negotiation', subStatus: 'Token ₹50,000 Requested', remark: 'Client liked Tower B unit 1402.' }
+        ]
+      },
+      {
+        id: 'L-103',
+        firstName: 'Siddharth',
+        lastName: 'Mehta',
+        mobileNumber: '9765432109',
+        email: 'siddharth.m@gmail.com',
+        configuration: '4 BHK',
+        budgetRange: '₹2Cr+',
+        targetLocation: 'Balewadi',
+        source: 'Channel Partner Walk-in',
+        assignedTo: 'Amit Shinde',
+        primaryStatus: 'Booking',
+        subStatus: 'Unit Blocked with Token',
+        employeeRemark: 'Token of ₹2,00,000 paid for Kohinoor Westview Penthouse. Agreement on Thursday.',
+        managerRemark: 'Expected brokerage ₹2.4 Lakhs (2%). Great closure Amit!',
+        nextFollowUp: new Date(Date.now() + 3600000 * 72).toISOString().slice(0, 16),
+        history: [
+          { timestamp: '2025-05-11 18:20', agentName: 'Amit Shinde', oldStatus: 'Negotiation', newStatus: 'Booking', subStatus: 'Unit Blocked with Token', remark: 'Booking form signed, cheque collected.' }
+        ]
+      },
+      {
+        id: 'L-104',
+        firstName: 'Rameshwar',
+        lastName: 'Jadhav',
+        mobileNumber: '9158098765',
+        email: 'r.jadhav@transport.co.in',
+        configuration: 'Plot',
+        budgetRange: '₹60L - ₹80L',
+        targetLocation: 'Ravet',
+        source: 'Cold Database',
+        assignedTo: 'Rahul Deshmukh',
+        primaryStatus: 'Called & Follow-Up',
+        subStatus: 'Call Later',
+        employeeRemark: 'Out of town for family function in Kolhapur. Call on Tuesday evening.',
+        managerRemark: 'Send video walkthrough on WhatsApp first.',
+        nextFollowUp: new Date(Date.now() + 3600000 * 2).toISOString().slice(0, 16), // Today's follow up
+        history: [
+          { timestamp: '2025-05-12 09:45', agentName: 'Rahul Deshmukh', oldStatus: 'No Response', newStatus: 'Called & Follow-Up', subStatus: 'Call Later', remark: 'Customer picked call while travelling.' }
+        ]
+      },
+      {
+        id: 'L-105',
+        firstName: 'Priyanka',
+        lastName: 'Sen',
+        mobileNumber: '9823055443',
+        email: 'priyanka.sen@infosys.com',
+        configuration: '2 BHK',
+        budgetRange: '₹60L - ₹80L',
+        targetLocation: 'Mahalunge',
+        source: 'Digital (FB/IG/Google)',
+        assignedTo: 'Neha Patil',
+        primaryStatus: 'SV Done',
+        subStatus: 'Score: 4/5 (Interested)',
+        employeeRemark: 'Visited VTP Earth One on Sunday. Loved amenities, checking HDFC home loan approval.',
+        managerRemark: 'Follow up on loan sanity with DSA partner today.',
+        nextFollowUp: new Date(Date.now() + 3600000 * 6).toISOString().slice(0, 16),
+        history: [
+          { timestamp: '2025-05-11 16:00', agentName: 'Neha Patil', oldStatus: 'Site Visit Scheduled', newStatus: 'SV Done', subStatus: 'Score: 4/5 (Interested)', remark: 'Site visit completed with family.' }
+        ]
+      },
+      {
+        id: 'L-106',
+        firstName: 'Gaurav',
+        lastName: 'Sharma',
+        mobileNumber: '9922114477',
+        email: 'gaurav.s@wipro.com',
+        configuration: 'Commercial',
+        budgetRange: '₹1.2Cr - ₹2Cr',
+        targetLocation: 'Baner',
+        source: 'Digital (FB/IG/Google)',
+        assignedTo: 'Vikas Rao',
+        primaryStatus: 'No Response',
+        subStatus: 'Ringing',
+        employeeRemark: 'Rang 3 times no answer. Auto-WhatsApp template sent.',
+        managerRemark: 'Retry at 6:30 PM after office hours.',
+        nextFollowUp: new Date(Date.now() - 3600000 * 24).toISOString().slice(0, 16), // Overdue
+        history: [
+          { timestamp: '2025-05-10 11:20', agentName: 'Vikas Rao', oldStatus: 'New Lead', newStatus: 'No Response', subStatus: 'Ringing', remark: 'No answer on first call attempt.' }
+        ]
+      }
+    ];
+
+    // Status Badge Color Helpers
+    function getStatusBadgeClass(status) {
+      switch (status) {
+        case 'Booking':
+        case 'SV Done':
+          return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        case 'Negotiation':
+        case 'Site Visit Scheduled':
+        case 'Meeting Scheduled':
+          return 'bg-amber-100 text-amber-800 border-amber-200';
+        case 'Called & Follow-Up':
+        case 'Meeting Done':
+          return 'bg-blue-100 text-blue-800 border-blue-200';
+        case 'No Response':
+          return 'bg-purple-100 text-purple-800 border-purple-200';
+        case 'Not Interested':
+        case 'Site Visit Rescheduled':
+        case 'Meeting Rescheduled':
+        default:
+          return 'bg-rose-100 text-rose-800 border-rose-200';
+      }
+    }
+
+    // --- MAIN REACT COMPONENT ---
+    function App() {
+      // Role & Navigation
+      const [userRole, setUserRole] = useState('agent'); // 'agent' or 'manager'
+      const [currentAgent, setCurrentAgent] = useState('Rahul Deshmukh');
+      const [activeTab, setActiveTab] = useState('today'); // 'today', 'overdue', 'sitevisits', 'all', 'analytics'
+      
+      // Leads State with localStorage persistence
+      const [leads, setLeads] = useState(() => {
+        const saved = localStorage.getItem('propflow_leads_v2');
+        return saved ? JSON.parse(saved) : INITIAL_LEADS;
+      });
+
+      useEffect(() => {
+        localStorage.setItem('propflow_leads_v2', JSON.stringify(leads));
+      }, [leads]);
+
+      // Filtering and Search State
+      const [searchQuery, setSearchQuery] = useState('');
+      const [filterStatus, setFilterStatus] = useState('ALL');
+      const [filterConfig, setFilterConfig] = useState('ALL');
+      const [filterLocation, setFilterLocation] = useState('ALL');
+      const [filterAgent, setFilterAgent] = useState('ALL');
+
+      // Modals State
+      const [logModalLead, setLogModalLead] = useState(null);
+      const [showNewLeadModal, setShowNewLeadModal] = useState(false);
+      const [showHistoryModalLead, setShowHistoryModalLead] = useState(null);
+      const [showWhatsAppModalLead, setShowWhatsAppModalLead] = useState(null);
+      const [toastMessage, setToastMessage] = useState(null);
+
+      const triggerToast = (msg) => {
+        setToastMessage(msg);
+        setTimeout(() => setToastMessage(null), 3200);
+      };
+
+      // Helper date checkers
+      const isToday = (dateStr) => {
+        if (!dateStr) return false;
+        const d = new Date(dateStr);
+        const today = new Date();
+        return d.getDate() === today.getDate() &&
+               d.getMonth() === today.getMonth() &&
+               d.getFullYear() === today.getFullYear();
+      };
+
+      const isOverdue = (dateStr) => {
+        if (!dateStr) return false;
+        return new Date(dateStr) < new Date();
+      };
+
+      // Filtered Leads Logic based on Role and active tab
+      const displayedLeads = useMemo(() => {
+        return leads.filter(lead => {
+          // If Agent role, can restrict to current agent or show all if manager
+          if (userRole === 'agent' && lead.assignedTo !== currentAgent && filterAgent === 'ALL') {
+            // In agent view, optionally let them see only their own unless they choose All
+            // For convenience, show their leads by default
+          }
+
+          // Search
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase();
+            const fullName = `${lead.firstName} ${lead.lastName}`.toLowerCase();
+            const matches = fullName.includes(q) || 
+                            lead.mobileNumber.includes(q) || 
+                            lead.targetLocation.toLowerCase().includes(q) ||
+                            lead.configuration.toLowerCase().includes(q);
+            if (!matches) return false;
+          }
+
+          // Status Filter
+          if (filterStatus !== 'ALL' && lead.primaryStatus !== filterStatus) return false;
+          // Config Filter
+          if (filterConfig !== 'ALL' && lead.configuration !== filterConfig) return false;
+          // Location Filter
+          if (filterLocation !== 'ALL' && lead.targetLocation !== filterLocation) return false;
+          // Agent Filter
+          if (filterAgent !== 'ALL' && lead.assignedTo !== filterAgent) return false;
+
+          // Tab condition
+          if (activeTab === 'today') {
+            return isToday(lead.nextFollowUp);
+          } else if (activeTab === 'overdue') {
+            return isOverdue(lead.nextFollowUp);
+          } else if (activeTab === 'sitevisits') {
+            return lead.primaryStatus === 'Site Visit Scheduled' || lead.primaryStatus === 'SV Done';
+          }
+          return true; // 'all'
+        });
+      }, [leads, userRole, currentAgent, activeTab, searchQuery, filterStatus, filterConfig, filterLocation, filterAgent]);
+
+      // KPI Calculations
+      const metrics = useMemo(() => {
+        const total = leads.length;
+        const todayCalls = leads.filter(l => isToday(l.nextFollowUp)).length;
+        const svScheduled = leads.filter(l => l.primaryStatus === 'Site Visit Scheduled').length;
+        const svDone = leads.filter(l => l.primaryStatus === 'SV Done').length;
+        const negotiations = leads.filter(l => l.primaryStatus === 'Negotiation').length;
+        const bookings = leads.filter(l => l.primaryStatus === 'Booking').length;
+        
+        // Estimated Brokerage (Assumes ₹1.5L avg brokerage per booking)
+        const revenue = bookings * 1.85; // In Lakhs
+
+        // Source conversion breakdown
+        const sourceMap = {};
+        SOURCES.forEach(s => { sourceMap[s] = { total: 0, booked: 0 }; });
+        leads.forEach(l => {
+          if (!sourceMap[l.source]) sourceMap[l.source] = { total: 0, booked: 0 };
+          sourceMap[l.source].total += 1;
+          if (l.primaryStatus === 'Booking') sourceMap[l.source].booked += 1;
+        });
+
+        // Agent performance
+        const agentStats = AGENTS.map(agent => {
+          const agentLeads = leads.filter(l => l.assignedTo === agent);
+          const count = agentLeads.length;
+          const svs = agentLeads.filter(l => l.primaryStatus === 'Site Visit Scheduled' || l.primaryStatus === 'SV Done').length;
+          const svsDone = agentLeads.filter(l => l.primaryStatus === 'SV Done').length;
+          const agentBookings = agentLeads.filter(l => l.primaryStatus === 'Booking').length;
+          const convRate = count > 0 ? ((agentBookings / count) * 100).toFixed(1) : 0;
+          return {
+            name: agent,
+            assigned: count,
+            svScheduled: svs,
+            svDone: svsDone,
+            bookings: agentBookings,
+            conversion: convRate,
+            revenue: (agentBookings * 1.85).toFixed(1)
+          };
+        });
+
+        return {
+          total, todayCalls, svScheduled, svDone, negotiations, bookings, revenue, sourceMap, agentStats
+        };
+      }, [leads]);
+
+      // Handle Quick Log Update
+      const handleUpdateLeadStatus = (leadId, updatePayload) => {
+        setLeads(prev => prev.map(l => {
+          if (l.id !== leadId) return l;
+
+          const oldStatus = l.primaryStatus;
+          const newHistoryItem = {
+            timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
+            agentName: userRole === 'agent' ? currentAgent : 'Manager (Override)',
+            oldStatus: oldStatus,
+            newStatus: updatePayload.primaryStatus,
+            subStatus: updatePayload.subStatus,
+            remark: updatePayload.employeeRemark || 'Updated status'
+          };
+
+          return {
+            ...l,
+            primaryStatus: updatePayload.primaryStatus,
+            subStatus: updatePayload.subStatus,
+            employeeRemark: updatePayload.employeeRemark || l.employeeRemark,
+            managerRemark: updatePayload.managerRemark !== undefined ? updatePayload.managerRemark : l.managerRemark,
+            nextFollowUp: updatePayload.nextFollowUp || l.nextFollowUp,
+            history: [newHistoryItem, ...l.history]
+          };
+        }));
+
+        setLogModalLead(null);
+        triggerToast("Lead status & immutable history updated successfully!");
+      };
+
+      // Add New Lead
+      const handleAddNewLead = (newLead) => {
+        const leadObj = {
+          ...newLead,
+          id: 'L-' + Math.floor(1000 + Math.random() * 9000),
+          history: [{
+            timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
+            agentName: newLead.assignedTo,
+            oldStatus: 'New Ingested',
+            newStatus: newLead.primaryStatus,
+            subStatus: newLead.subStatus,
+            remark: 'Lead received and added to system.'
+          }]
+        };
+        setLeads(prev => [leadObj, ...prev]);
+        setShowNewLeadModal(false);
+        triggerToast("New Lead Created & Assigned!");
+      };
+
+      // CSV Mock Ingest
+      const handleMockCSVImport = () => {
+        const imported = [
+          {
+            id: 'L-CSV-' + Math.floor(100 + Math.random() * 900),
+            firstName: 'Ketan',
+            lastName: 'Bapat',
+            mobileNumber: '9881122334',
+            email: 'ketan.bapat@synechron.com',
+            configuration: '3 BHK',
+            budgetRange: '₹1.2Cr - ₹2Cr',
+            targetLocation: 'Wakad',
+            source: 'Digital (FB/IG/Google)',
+            assignedTo: currentAgent,
+            primaryStatus: 'Called & Follow-Up',
+            subStatus: 'Brochure Sent',
+            employeeRemark: 'Meta Lead Form Ingested. Interested in 3 BHK near Mumbai-Pune Expressway.',
+            managerRemark: 'Call within 15 minutes of ingress.',
+            nextFollowUp: new Date(Date.now() + 1800000).toISOString().slice(0, 16),
+            history: [{
+              timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
+              agentName: 'System (Meta Webhook)',
+              oldStatus: 'Raw Lead',
+              newStatus: 'Called & Follow-Up',
+              subStatus: 'Brochure Sent',
+              remark: 'Automated ingestion from Facebook Ads Campaign.'
+            }]
+          }
+        ];
+        setLeads(prev => [...imported, ...prev]);
+        triggerToast("Imported 1 verified Meta lead successfully!");
+      };
+
+      return (
+        <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans">
+          
+          {/* TOP APP BAR / BRAND & ROLE SELECTOR */}
+          <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 shadow-md">
+            <div className="flex items-center justify-between">
+              {/* Brand Logo & Name */}
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-black text-lg">
+                  P
+                </div>
+                <div>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="text-base font-bold tracking-tight text-white">PropFlow CP</span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">CRM</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 font-medium">Enterprise Real Estate Sales</p>
+                </div>
+              </div>
+
+              {/* Role Switcher Button */}
+              <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+                <button 
+                  onClick={() => setUserRole('agent')}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${userRole === 'agent' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                >
+                  Agent
+                </button>
+                <button 
+                  onClick={() => setUserRole('manager')}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${userRole === 'manager' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                >
+                  Manager
+                </button>
+              </div>
+            </div>
+
+            {/* Context bar (Active Agent info or Cluster overview) */}
+            <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+              {userRole === 'agent' ? (
+                <div className="flex items-center space-x-2 w-full justify-between">
+                  <div className="flex items-center space-x-1.5 text-slate-300">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span className="text-slate-400">Caller:</span>
+                    <select 
+                      value={currentAgent} 
+                      onChange={(e) => setCurrentAgent(e.target.value)}
+                      className="bg-slate-800 text-white text-xs border border-slate-700 rounded px-2 py-0.5 font-medium focus:ring-1 focus:ring-blue-500 outline-none"
+                    >
+                      {AGENTS.map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                  <span className="text-[11px] text-slate-400">Pune West Cluster</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between w-full text-slate-300">
+                  <span className="flex items-center space-x-1 font-medium text-indigo-300">
+                    <span>👑 Cluster Head View: Baner & Hinjewadi Hubs</span>
+                  </span>
+                  <span className="text-[11px] bg-slate-800 px-2 py-0.5 rounded text-slate-400 border border-slate-700">5 Active Agents</span>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* MAIN WORKSPACE CONTENT */}
+          <main className="flex-1 max-w-md w-full mx-auto px-3.5 py-3 space-y-3.5 pb-24">
+            
+            {/* TOAST NOTIFICATION */}
+            {toastMessage && (
+              <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-2xl border border-blue-500 flex items-center space-x-2 animate-bounce">
+                <span className="w-2 h-2 rounded-full bg-blue-400"></span>
+                <span>{toastMessage}</span>
+              </div>
+            )}
+
+            {/* QUICK KPI METRIC CARDS (Top Priority) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="bg-slate-800/80 p-3 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold">Today's Calling</p>
+                  <p className="text-xl font-black text-white mt-0.5">{metrics.todayCalls} <span className="text-xs font-normal text-slate-400">leads</span></p>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-sm">
+                  📞
+                </div>
+              </div>
+
+              <div className="bg-slate-800/80 p-3 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold">Site Visits</p>
+                  <p className="text-xl font-black text-amber-400 mt-0.5">{metrics.svScheduled} <span className="text-xs font-normal text-slate-400">sched / {metrics.svDone} done</span></p>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-sm">
+                  🚗
+                </div>
+              </div>
+
+              <div className="bg-slate-800/80 p-3 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold">Negotiations</p>
+                  <p className="text-xl font-black text-indigo-400 mt-0.5">{metrics.negotiations} <span className="text-xs font-normal text-slate-400">deals active</span></p>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-sm">
+                  🤝
+                </div>
+              </div>
+
+              <div className="bg-slate-800/80 p-3 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold">Bookings</p>
+                  <p className="text-xl font-black text-emerald-400 mt-0.5">{metrics.bookings} <span className="text-xs font-semibold text-emerald-300">| ₹{metrics.revenue}L</span></p>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-sm">
+                  🏆
+                </div>
+              </div>
+            </div>
+
+            {/* ACTION & INGESTION BUTTONS */}
+            <div className="flex items-center space-x-2">
+              <button 
+                onClick={() => setShowNewLeadModal(true)}
+                className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white py-2.5 px-3 rounded-xl font-bold text-xs shadow-md shadow-blue-900/30 flex items-center justify-center space-x-1.5 active:scale-95 transition-all"
+              >
+                <span className="text-base leading-none">+</span>
+                <span>New Lead</span>
+              </button>
+              
+              <button 
+                onClick={handleMockCSVImport}
+                title="Bulk Ingest Facebook & Google Leads"
+                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 active:scale-95 transition-all"
+              >
+                <span>⚡</span>
+                <span>Meta Ingest</span>
+              </button>
+            </div>
+
+            {/* SEGMENTED NAVIGATION TABS */}
+            <div className="flex bg-slate-800/90 p-1 rounded-xl border border-slate-700/70 overflow-x-auto no-scrollbar">
+              <button 
+                onClick={() => setActiveTab('today')}
+                className={`flex-1 min-w-[70px] py-1.5 text-xs font-bold rounded-lg text-center transition-all ${activeTab === 'today' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Today ({leads.filter(l => isToday(l.nextFollowUp)).length})
+              </button>
+              <button 
+                onClick={() => setActiveTab('overdue')}
+                className={`flex-1 min-w-[75px] py-1.5 text-xs font-bold rounded-lg text-center transition-all ${activeTab === 'overdue' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Pending ({leads.filter(l => isOverdue(l.nextFollowUp)).length})
+              </button>
+              <button 
+                onClick={() => setActiveTab('sitevisits')}
+                className={`flex-1 min-w-[75px] py-1.5 text-xs font-bold rounded-lg text-center transition-all ${activeTab === 'sitevisits' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Site Visits
+              </button>
+              <button 
+                onClick={() => setActiveTab('all')}
+                className={`flex-1 min-w-[60px] py-1.5 text-xs font-bold rounded-lg text-center transition-all ${activeTab === 'all' ? 'bg-slate-700 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                All ({leads.length})
+              </button>
+              <button 
+                onClick={() => setActiveTab('analytics')}
+                className={`flex-1 min-w-[75px] py-1.5 text-xs font-bold rounded-lg text-center transition-all ${activeTab === 'analytics' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                Analytics 📊
+              </button>
+            </div>
+
+            {/* TAB CONTENT: ANALYTICS DASHBOARD OR LEADS CALL QUEUE */}
+            {activeTab === 'analytics' ? (
+              <div className="space-y-4">
+                {/* 1. Funnel Visualizer */}
+                <div className="bg-slate-800 p-3.5 rounded-2xl border border-slate-700">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5 flex items-center space-x-1.5">
+                    <span>⚡ Real Estate Pipeline Conversion Funnel</span>
+                  </h3>
+                  
+                  <div className="space-y-2 text-xs">
+                    <div>
+                      <div className="flex justify-between text-slate-300 mb-1">
+                        <span className="font-semibold">1. Total Ingested Leads</span>
+                        <span className="font-bold">{metrics.total} (100%)</span>
+                      </div>
+                      <div className="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                        <div className="bg-blue-500 h-full rounded-full" style={{ width: '100%' }}></div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-slate-300 mb-1">
+                        <span className="font-semibold">2. Follow-Up & Contacted</span>
+                        <span className="font-bold">{leads.filter(l => l.primaryStatus !== 'Not Interested' && l.primaryStatus !== 'No Response').length} ({((leads.filter(l => l.primaryStatus !== 'Not Interested' && l.primaryStatus !== 'No Response').length / (metrics.total || 1)) * 100).toFixed(0)}%)</span>
+                      </div>
+                      <div className="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                        <div className="bg-cyan-500 h-full rounded-full" style={{ width: `${(leads.filter(l => l.primaryStatus !== 'Not Interested' && l.primaryStatus !== 'No Response').length / (metrics.total || 1)) * 100}%` }}></div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-slate-300 mb-1">
+                        <span className="font-semibold">3. Site Visits (Scheduled/Done)</span>
+                        <span className="font-bold">{metrics.svScheduled + metrics.svDone} ({(((metrics.svScheduled + metrics.svDone) / (metrics.total || 1)) * 100).toFixed(0)}%)</span>
+                      </div>
+                      <div className="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                        <div className="bg-amber-500 h-full rounded-full" style={{ width: `${((metrics.svScheduled + metrics.svDone) / (metrics.total || 1)) * 100}%` }}></div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-slate-300 mb-1">
+                        <span className="font-semibold">4. In Active Negotiation</span>
+                        <span className="font-bold">{metrics.negotiations} ({((metrics.negotiations / (metrics.total || 1)) * 100).toFixed(0)}%)</span>
+                      </div>
+                      <div className="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                        <div className="bg-purple-500 h-full rounded-full" style={{ width: `${(metrics.negotiations / (metrics.total || 1)) * 100}%` }}></div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-emerald-400 font-bold mb-1">
+                        <span>5. Final Bookings</span>
+                        <span>{metrics.bookings} ({((metrics.bookings / (metrics.total || 1)) * 100).toFixed(0)}%)</span>
+                      </div>
+                      <div className="w-full bg-slate-700 h-3 rounded-full overflow-hidden">
+                        <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${(metrics.bookings / (metrics.total || 1)) * 100}%` }}></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Source Efficiency Breakdown */}
+                <div className="bg-slate-800 p-3.5 rounded-2xl border border-slate-700">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">
+                    🎯 Lead Quality by Source
+                  </h3>
+                  <div className="space-y-2">
+                    {Object.entries(metrics.sourceMap).map(([src, stat]) => {
+                      const conv = stat.total > 0 ? ((stat.booked / stat.total) * 100).toFixed(0) : 0;
+                      return (
+                        <div key={src} className="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-bold text-slate-200">{src}</p>
+                            <p className="text-[11px] text-slate-400">{stat.total} Leads Ingested</p>
+                          </div>
+                          <div className="text-right">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                              {stat.booked} Booked ({conv}%)
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Team Agent Performance Table */}
+                <div className="bg-slate-800 p-3.5 rounded-2xl border border-slate-700">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">
+                    👥 Team Performance Breakdown
+                  </h3>
+                  <div className="overflow-x-auto no-scrollbar">
+                    <table className="w-full text-left text-xs text-slate-300">
+                      <thead>
+                        <tr className="border-b border-slate-700 text-slate-400 text-[10px] uppercase font-bold">
+                          <th className="pb-1.5">Executive</th>
+                          <th className="pb-1.5 text-center">Leads</th>
+                          <th className="pb-1.5 text-center">SV Sched</th>
+                          <th className="pb-1.5 text-center">Bookings</th>
+                          <th className="pb-1.5 text-right">Rev (₹L)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-750">
+                        {metrics.agentStats.map(stat => (
+                          <tr key={stat.name} className="hover:bg-slate-750/50">
+                            <td className="py-2 font-medium text-slate-200">{stat.name.split(' ')[0]}</td>
+                            <td className="py-2 text-center text-slate-400">{stat.assigned}</td>
+                            <td className="py-2 text-center text-amber-400 font-semibold">{stat.svScheduled}</td>
+                            <td className="py-2 text-center text-emerald-400 font-bold">{stat.bookings}</td>
+                            <td className="py-2 text-right font-bold text-white">₹{stat.revenue}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* LEADS LIST & SEARCH / FILTER INTERFACE */
+              <div className="space-y-3">
+                {/* Search Bar & Filter Toggle */}
+                <div className="space-y-2">
+                  <div className="relative">
+                    <input 
+                      type="text" 
+                      placeholder="Search name, phone, Hinjewadi, 3 BHK..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {searchQuery && (
+                      <button 
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-3 top-2.5 text-slate-400 text-xs font-bold hover:text-white"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Quick Dropdown Filters */}
+                  <div className="grid grid-cols-3 gap-1.5 text-xs">
+                    <select 
+                      value={filterStatus} 
+                      onChange={(e) => setFilterStatus(e.target.value)}
+                      className="bg-slate-800 text-slate-300 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] outline-none"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      {Object.keys(PRIMARY_STATUSES).map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+
+                    <select 
+                      value={filterConfig} 
+                      onChange={(e) => setFilterConfig(e.target.value)}
+                      className="bg-slate-800 text-slate-300 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] outline-none"
+                    >
+                      <option value="ALL">All Config</option>
+                      {CONFIGURATIONS.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+
+                    <select 
+                      value={filterLocation} 
+                      onChange={(e) => setFilterLocation(e.target.value)}
+                      className="bg-slate-800 text-slate-300 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] outline-none"
+                    >
+                      <option value="ALL">All Locations</option>
+                      {LOCATIONS.map(loc => <option key={loc} value={loc}>{loc}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Filter summary count */}
+                <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                  <span>Showing <strong className="text-slate-200">{displayedLeads.length}</strong> active leads</span>
+                  {(filterStatus !== 'ALL' || filterConfig !== 'ALL' || filterLocation !== 'ALL' || searchQuery) && (
+                    <button 
+                      onClick={() => { setFilterStatus('ALL'); setFilterConfig('ALL'); setFilterLocation('ALL'); setSearchQuery(''); }}
+                      className="text-blue-400 hover:underline"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+
+                {/* LEAD CARDS LIST */}
+                {displayedLeads.length === 0 ? (
+                  <div className="text-center py-10 bg-slate-800/40 rounded-2xl border border-dashed border-slate-700 p-6">
+                    <p className="text-2xl mb-1">📭</p>
+                    <p className="text-xs font-semibold text-slate-300">No leads in this view</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Try switching tabs or resetting your active search filters.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {displayedLeads.map(lead => {
+                      const overdue = isOverdue(lead.nextFollowUp);
+                      return (
+                        <div 
+                          key={lead.id}
+                          className="bg-slate-800/90 rounded-2xl border border-slate-700/80 p-3.5 shadow-md space-y-2.5 transition-all hover:border-slate-600"
+                        >
+                          {/* Card Header: Client Name, Config & Status Badge */}
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <div className="flex items-center space-x-2">
+                                <h4 className="text-sm font-bold text-white tracking-tight">
+                                  {lead.firstName} {lead.lastName}
+                                </h4>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600">
+                                  {lead.configuration}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                                {lead.targetLocation} • <span className="text-emerald-400 font-semibold">{lead.budgetRange}</span>
+                              </p>
+                            </div>
+
+                            {/* Status and Sub-Status Badge */}
+                            <div className="text-right">
+                              <span className={`inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${getStatusBadgeClass(lead.primaryStatus)}`}>
+                                {lead.primaryStatus}
+                              </span>
+                              <p className="text-[10px] text-slate-400 font-medium truncate max-w-[120px] mt-0.5">
+                                {lead.subStatus}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Remarks Pill Box */}
+                          <div className="bg-slate-900/70 p-2.5 rounded-xl border border-slate-800 text-xs space-y-1">
+                            <div className="flex items-start space-x-1.5 text-slate-300 text-[11px]">
+                              <span className="text-blue-400 font-bold shrink-0">Remark:</span>
+                              <span className="line-clamp-2 text-slate-300">{lead.employeeRemark}</span>
+                            </div>
+                            {lead.managerRemark && (
+                              <div className="flex items-start space-x-1.5 text-indigo-300 text-[10.5px] border-t border-slate-800/80 pt-1 mt-1">
+                                <span className="font-bold shrink-0">TL Note:</span>
+                                <span className="italic">{lead.managerRemark}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Next Follow-Up & Assignee Info */}
+                          <div className="flex items-center justify-between text-[11px] text-slate-400">
+                            <div className="flex items-center space-x-1">
+                              <span>⏰</span>
+                              <span className={overdue ? 'text-rose-400 font-bold' : 'text-slate-300'}>
+                                {lead.nextFollowUp ? new Date(lead.nextFollowUp).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'No follow-up set'}
+                              </span>
+                              {overdue && <span className="text-[9px] bg-rose-500/20 text-rose-300 px-1 py-0.2 rounded font-bold uppercase">Overdue</span>}
+                            </div>
+                            <div className="text-slate-400">
+                              <span>👤 {lead.assignedTo.split(' ')[0]}</span>
+                            </div>
+                          </div>
+
+                          {/* QUICK ACTION TOOLBAR (Call, WA, GCal, Quick Log, History) */}
+                          <div className="pt-2 border-t border-slate-700/60 grid grid-cols-5 gap-1.5">
+                            {/* Direct Tel Call */}
+                            <a 
+                              href={`tel:${lead.mobileNumber}`}
+                              className="bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl py-2 flex flex-col items-center justify-center font-bold text-[10px] active:scale-95 transition-all shadow-sm"
+                              title="Direct Phone Call"
+                            >
+                              <span className="text-xs">📞</span>
+                              <span>Call</span>
+                            </a>
+
+                            {/* WhatsApp Modal Trigger */}
+                            <button 
+                              onClick={() => setShowWhatsAppModalLead(lead)}
+                              className="bg-green-700 hover:bg-green-600 text-white rounded-xl py-2 flex flex-col items-center justify-center font-bold text-[10px] active:scale-95 transition-all shadow-sm"
+                              title="Send Template WhatsApp"
+                            >
+                              <span className="text-xs">💬</span>
+                              <span>WhatsApp</span>
+                            </button>
+
+                            {/* Google Calendar Intent Link */}
+                            <button 
+                              onClick={() => {
+                                const title = encodeURIComponent(`Site Visit / Meeting: ${lead.firstName} ${lead.lastName} (${lead.configuration})`);
+                                const details = encodeURIComponent(`Project: ${lead.subStatus}\nClient: ${lead.firstName} ${lead.lastName}\nPhone: ${lead.mobileNumber}\nBudget: ${lead.budgetRange}`);
+                                const location = encodeURIComponent(`${lead.targetLocation}, Pune`);
+                                const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&details=${details}&location=${location}`;
+                                window.open(gcalUrl, '_blank');
+                              }}
+                              className="bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl py-2 flex flex-col items-center justify-center font-bold text-[10px] active:scale-95 transition-all"
+                              title="Sync to Calendar"
+                            >
+                              <span className="text-xs">📅</span>
+                              <span>Cal Sync</span>
+                            </button>
+
+                            {/* Quick Log Modal Button */}
+                            <button 
+                              onClick={() => setLogModalLead(lead)}
+                              className="bg-blue-600 hover:bg-blue-500 text-white rounded-xl py-2 flex flex-col items-center justify-center font-bold text-[10px] active:scale-95 transition-all shadow-sm"
+                              title="Log Call / Update Sub-Status"
+                            >
+                              <span className="text-xs">📝</span>
+                              <span>Log</span>
+                            </button>
+
+                            {/* History Trail Modal Button */}
+                            <button 
+                              onClick={() => setShowHistoryModalLead(lead)}
+                              className="bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-xl py-2 flex flex-col items-center justify-center font-bold text-[10px] active:scale-95 transition-all"
+                              title="View Immutable Audit Trail"
+                            >
+                              <span className="text-xs">🕒</span>
+                              <span>Trail ({lead.history.length})</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
+
+          {/* ================= MODALS SECTION ================= */}
+
+          {/* 1. QUICK LOG CALL / STATUS MODAL */}
+          {logModalLead && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-slate-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-700 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-700">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Quick Log & Status Update</h3>
+                    <p className="text-xs text-slate-400">{logModalLead.firstName} {logModalLead.lastName} • {logModalLead.mobileNumber}</p>
+                  </div>
+                  <button onClick={() => setLogModalLead(null)} className="text-slate-400 hover:text-white p-1 text-sm font-bold">✕</button>
+                </div>
+
+                <form onSubmit={(e) => {
+                  e.preventDefault();
+                  const formData = new FormData(e.target);
+                  handleUpdateLeadStatus(logModalLead.id, {
+                    primaryStatus: formData.get('primaryStatus'),
+                    subStatus: formData.get('subStatus'),
+                    employeeRemark: formData.get('employeeRemark'),
+                    managerRemark: userRole === 'manager' ? formData.get('managerRemark') : undefined,
+                    nextFollowUp: formData.get('nextFollowUp')
+                  });
+                }} className="space-y-3.5 text-xs">
+                  
+                  {/* Primary Status Selector */}
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Primary Lead Status *</label>
+                    <select 
+                      name="primaryStatus"
+                      defaultValue={logModalLead.primaryStatus}
+                      id="logPrimaryStatus"
+                      onChange={(e) => {
+                        // Dynamically update sub-status options
+                        const subSelect = document.getElementById('logSubStatus');
+                        const newSubs = PRIMARY_STATUSES[e.target.value] || [];
+                        subSelect.innerHTML = newSubs.map(s => `<option value="${s}">${s}</option>`).join('');
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 font-medium outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {Object.keys(PRIMARY_STATUSES).map(status => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Dependent Sub-Status Selector */}
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Sub-Status Outcome *</label>
+                    <select 
+                      name="subStatus"
+                      id="logSubStatus"
+                      defaultValue={logModalLead.subStatus}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 font-medium outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {(PRIMARY_STATUSES[logModalLead.primaryStatus] || []).map(sub => (
+                        <option key={sub} value={sub}>{sub}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Remark input */}
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Executive Call / Update Remark *</label>
+                    <textarea 
+                      name="employeeRemark"
+                      required
+                      placeholder="Add key highlights from client conversation, unit preference, token intent..."
+                      rows="2"
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-blue-500"
+                    ></textarea>
+                  </div>
+
+                  {/* Manager Coaching Note if Manager */}
+                  {userRole === 'manager' && (
+                    <div>
+                      <label className="block text-indigo-300 font-semibold mb-1">Team Leader / Manager Remark</label>
+                      <input 
+                        type="text"
+                        name="managerRemark"
+                        defaultValue={logModalLead.managerRemark || ''}
+                        placeholder="Coaching remark or approved discount terms..."
+                        className="w-full bg-slate-900 border border-indigo-700 text-white rounded-xl p-2.5 outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Next Follow Up Datetime */}
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Next Follow-Up Date & Time</label>
+                    <input 
+                      type="datetime-local"
+                      name="nextFollowUp"
+                      defaultValue={logModalLead.nextFollowUp || ''}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  {/* Submit buttons */}
+                  <div className="pt-2 flex items-center space-x-2">
+                    <button 
+                      type="button" 
+                      onClick={() => setLogModalLead(null)}
+                      className="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2.5 rounded-xl font-bold"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      type="submit" 
+                      className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-xl font-bold shadow-lg shadow-blue-600/30"
+                    >
+                      Save to History
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* 2. NEW LEAD INGESTION MODAL */}
+          {showNewLeadModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-slate-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-700 p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-700">
+                  <h3 className="text-sm font-bold text-white flex items-center space-x-1.5">
+                    <span>🏠 Add New Real Estate Lead</span>
+                  </h3>
+                  <button onClick={() => setShowNewLeadModal(false)} className="text-slate-400 hover:text-white p-1 text-sm font-bold">✕</button>
+                </div>
+
+                <form onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.target);
+                  handleAddNewLead({
+                    firstName: f.get('firstName'),
+                    lastName: f.get('lastName'),
+                    mobileNumber: f.get('mobileNumber'),
+                    email: f.get('email'),
+                    configuration: f.get('configuration'),
+                    budgetRange: f.get('budgetRange'),
+                    targetLocation: f.get('targetLocation'),
+                    source: f.get('source'),
+                    assignedTo: f.get('assignedTo'),
+                    primaryStatus: f.get('primaryStatus'),
+                    subStatus: f.get('subStatus'),
+                    employeeRemark: f.get('employeeRemark'),
+                    managerRemark: '',
+                    nextFollowUp: f.get('nextFollowUp')
+                  });
+                }} className="space-y-3 text-xs">
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">First Name *</label>
+                      <input required name="firstName" placeholder="Pravin" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Last Name *</label>
+                      <input required name="lastName" placeholder="More" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Mobile Number *</label>
+                      <input required type="tel" name="mobileNumber" placeholder="9822XXXXXX" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Email</label>
+                      <input type="email" name="email" placeholder="client@corp.com" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Config Required *</label>
+                      <select name="configuration" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {CONFIGURATIONS.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Budget Range *</label>
+                      <select name="budgetRange" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {BUDGET_RANGES.map(b => <option key={b} value={b}>{b}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Target Micro-Market *</label>
+                      <select name="targetLocation" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Source of Lead *</label>
+                      <select name="source" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {SOURCES.map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Assign Agent *</label>
+                      <select name="assignedTo" defaultValue={currentAgent} className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {AGENTS.map(a => <option key={a} value={a}>{a}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Next Follow-Up</label>
+                      <input type="datetime-local" name="nextFollowUp" defaultValue={new Date(Date.now() + 3600000 * 2).toISOString().slice(0, 16)} className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Initial Status</label>
+                      <select 
+                        name="primaryStatus" 
+                        id="newLeadPrimaryStatus"
+                        onChange={(e) => {
+                          const subEl = document.getElementById('newLeadSubStatus');
+                          const subs = PRIMARY_STATUSES[e.target.value] || [];
+                          subEl.innerHTML = subs.map(s => `<option value="${s}">${s}</option>`).join('');
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none"
+                      >
+                        {Object.keys(PRIMARY_STATUSES).map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Sub-Status</label>
+                      <select name="subStatus" id="newLeadSubStatus" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none">
+                        {PRIMARY_STATUSES['Not Interested'].map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Initial Remark / Client Requirements</label>
+                    <textarea name="employeeRemark" required placeholder="Looking for ready possession or under-construction near Hinjewadi Phase 1..." rows="2" className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 outline-none"></textarea>
+                  </div>
+
+                  <div className="pt-2 flex items-center space-x-2">
+                    <button type="button" onClick={() => setShowNewLeadModal(false)} className="flex-1 bg-slate-700 text-white py-2.5 rounded-xl font-bold">Cancel</button>
+                    <button type="submit" className="flex-1 bg-blue-600 text-white py-2.5 rounded-xl font-bold shadow-lg shadow-blue-600/30">Create Lead</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* 3. IMMUTABLE ACTIVITY HISTORY MODAL */}
+          {showHistoryModalLead && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-slate-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-700 p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-700">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center space-x-1.5">
+                      <span>📜 Immutable Audit History Trail</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">{showHistoryModalLead.firstName} {showHistoryModalLead.lastName} ({showHistoryModalLead.id})</p>
+                  </div>
+                  <button onClick={() => setShowHistoryModalLead(null)} className="text-slate-400 hover:text-white p-1 text-sm font-bold">✕</button>
+                </div>
+
+                <div className="space-y-3 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-slate-700">
+                  {showHistoryModalLead.history.map((h, idx) => (
+                    <div key={idx} className="relative flex items-start space-x-3 text-xs">
+                      <div className="w-7 h-7 rounded-full bg-blue-600/30 border border-blue-500 flex items-center justify-center shrink-0 z-10 text-[10px] font-bold text-blue-300">
+                        {idx + 1}
+                      </div>
+                      <div className="flex-1 bg-slate-900/80 p-3 rounded-xl border border-slate-750 space-y-1">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-slate-200">{h.agentName}</span>
+                          <span className="text-slate-400">{h.timestamp}</span>
+                        </div>
+                        <div className="flex items-center space-x-1 text-[11px]">
+                          <span className="text-slate-400">{h.oldStatus}</span>
+                          <span className="text-blue-400 font-bold">➔</span>
+                          <span className="text-emerald-400 font-bold">{h.newStatus}</span>
+                          {h.subStatus && <span className="text-slate-400">({h.subStatus})</span>}
+                        </div>
+                        <p className="text-slate-300 text-[11px] pt-1 border-t border-slate-800">{h.remark}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button 
+                  onClick={() => setShowHistoryModalLead(null)}
+                  className="w-full bg-slate-700 text-white py-2.5 rounded-xl font-bold text-xs"
+                >
+                  Close History
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 4. WHATSAPP MULTI-LINGUAL TEMPLATES MODAL */}
+          {showWhatsAppModalLead && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-slate-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-700 p-5 space-y-3.5 max-h-[85vh] overflow-y-auto">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-700">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center space-x-1.5">
+                      <span>💬 Send WhatsApp Template</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">{showWhatsAppModalLead.firstName} ({showWhatsAppModalLead.mobileNumber})</p>
+                  </div>
+                  <button onClick={() => setShowWhatsAppModalLead(null)} className="text-slate-400 hover:text-white p-1 text-sm font-bold">✕</button>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  {/* Template 1: English Professional */}
+                  <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-blue-400">English • Brochure & Site Visit</span>
+                      <span className="text-[10px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded">Standard</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      "Hello {showWhatsAppModalLead.firstName}, this is {currentAgent} from PropFlow Channel Partner Hub. As discussed regarding your {showWhatsAppModalLead.configuration} requirement in {showWhatsAppModalLead.targetLocation}, I am sharing the project brochure and price sheet. When would be a good time for a guided site visit this week?"
+                    </p>
+                    <a 
+                      href={`https://wa.me/91${showWhatsAppModalLead.mobileNumber}?text=${encodeURIComponent(`Hello ${showWhatsAppModalLead.firstName}, this is ${currentAgent} from PropFlow Channel Partner Hub. As discussed regarding your ${showWhatsAppModalLead.configuration} requirement in ${showWhatsAppModalLead.targetLocation}, I am sharing the project brochure and price sheet. When would be a good time for a guided site visit this week?`)}`}
+                      target="_blank"
+                      className="block w-full text-center bg-green-600 hover:bg-green-500 text-white py-1.5 rounded-lg font-bold text-xs"
+                    >
+                      Open WhatsApp (English)
+                    </a>
+                  </div>
+
+                  {/* Template 2: Marathi Localized */}
+                  <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-amber-400">मराठी • साईट व्हिजिट आमंत्रण</span>
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">Regional</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      "नमस्कार {showWhatsAppModalLead.firstName}जी, मी {currentAgent} बोलतोय. आपल्या {showWhatsAppModalLead.targetLocation} मधील {showWhatsAppModalLead.configuration} घराच्या चौकशीबद्दल माहिती व ब्रोशर पाठवत आहे. या शनिवार किंवा रविवारी प्रत्यक्ष साईट व्हिजिटसाठी कोणती वेळ सोयीस्कर पडेल?"
+                    </p>
+                    <a 
+                      href={`https://wa.me/91${showWhatsAppModalLead.mobileNumber}?text=${encodeURIComponent(`नमस्कार ${showWhatsAppModalLead.firstName}जी, मी ${currentAgent} बोलतोय. आपल्या ${showWhatsAppModalLead.targetLocation} मधील ${showWhatsAppModalLead.configuration} घराच्या चौकशीबद्दल माहिती व ब्रोशर पाठवत आहे. या शनिवार किंवा रविवारी प्रत्यक्ष साईट व्हिजिटसाठी कोणती वेळ सोयीस्कर पडेल?`)}`}
+                      target="_blank"
+                      className="block w-full text-center bg-green-600 hover:bg-green-500 text-white py-1.5 rounded-lg font-bold text-xs"
+                    >
+                      Open WhatsApp (मराठी)
+                    </a>
+                  </div>
+
+                  {/* Template 3: Hindi Greeting */}
+                  <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-purple-400">हिंदी • डिस्काउंट व टोकन ऑफर</span>
+                      <span className="text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded">High Intent</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      "नमस्ते {showWhatsAppModalLead.firstName} जी, {showWhatsAppModalLead.targetLocation} में {showWhatsAppModalLead.configuration} प्रोजेक्ट के लिए स्पेशल डेवलपर स्पॉट ऑफर उपलब्ध है। अधिक जानकारी और बुकिंग सहायता के लिए कृपया बताएं।"
+                    </p>
+                    <a 
+                      href={`https://wa.me/91${showWhatsAppModalLead.mobileNumber}?text=${encodeURIComponent(`नमस्ते ${showWhatsAppModalLead.firstName} जी, ${showWhatsAppModalLead.targetLocation} में ${showWhatsAppModalLead.configuration} प्रोजेक्ट के लिए स्पेशल डेवलपर स्पॉट ऑफर उपलब्ध है। अधिक जानकारी और बुकिंग सहायता के लिए कृपया बताएं।`)}`}
+                      target="_blank"
+                      className="block w-full text-center bg-green-600 hover:bg-green-500 text-white py-1.5 rounded-lg font-bold text-xs"
+                    >
+                      Open WhatsApp (हिंदी)
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* BOTTOM PERSISTENT NAVIGATION BAR (MOBILE APP FEEL) */}
+          <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur border-t border-slate-800 py-2 px-6 flex justify-around items-center max-w-md mx-auto">
+            <button 
+              onClick={() => setActiveTab('today')}
+              className={`flex flex-col items-center space-y-1 ${activeTab === 'today' ? 'text-blue-400' : 'text-slate-400'}`}
+            >
+              <span className="text-lg">📞</span>
+              <span className="text-[10px] font-bold">Calling</span>
+            </button>
+            <button 
+              onClick={() => setActiveTab('sitevisits')}
+              className={`flex flex-col items-center space-y-1 ${activeTab === 'sitevisits' ? 'text-blue-400' : 'text-slate-400'}`}
+            >
+              <span className="text-lg">🚗</span>
+              <span className="text-[10px] font-bold">Site Visits</span>
+            </button>
+            <button 
+              onClick={() => setShowNewLeadModal(true)}
+              className="w-11 h-11 -mt-4 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-xl font-bold shadow-lg shadow-blue-500/40 border-2 border-slate-900 active:scale-90 transition-transform"
+            >
+              +
+            </button>
+            <button 
+              onClick={() => setActiveTab('all')}
+              className={`flex flex-col items-center space-y-1 ${activeTab === 'all' ? 'text-blue-400' : 'text-slate-400'}`}
+            >
+              <span className="text-lg">📋</span>
+              <span className="text-[10px] font-bold">Leads</span>
+            </button>
+            <button 
+              onClick={() => setActiveTab('analytics')}
+              className={`flex flex-col items-center space-y-1 ${activeTab === 'analytics' ? 'text-blue-400' : 'text-slate-400'}`}
+            >
+              <span className="text-lg">📊</span>
+              <span className="text-[10px] font-bold">Metrics</span>
+            </button>
+          </nav>
+        </div>
+      );
+    }
+
+    // Render React to DOM
+    const rootElement = document.getElementById('root');
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(<App />);
+  </script>
+</body>
+</html>

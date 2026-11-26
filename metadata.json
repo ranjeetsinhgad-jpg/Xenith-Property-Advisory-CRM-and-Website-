@@ -1,0 +1,6 @@
+{
+  "name": "PropFlow CP — Real Estate Channel Partner CRM",
+  "description": "Enterprise CRM built for real estate channel partner sales teams with calling queues, dependent lead statuses, immutable audit history, WhatsApp & calendar sync, CSV ingestion, and management analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
